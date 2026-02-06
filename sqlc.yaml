@@ -1,0 +1,27 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    queries: "internal/modules/auth/repository/postgres/queries.sql"
+    schema: "migrations"
+    gen:
+      go:
+        package: "postgres"
+        out: "internal/modules/auth/repository/postgres"
+        sql_package: "database/sql"
+        emit_json_tags: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_exact_table_names: false
+
+  - engine: "postgresql"
+    queries: "internal/modules/user/repository/queries.sql"
+    schema: "migrations"
+    gen:
+      go:
+        package: "repository"
+        out: "internal/modules/user/repository"
+        sql_package: "database/sql"
+        emit_json_tags: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_exact_table_names: false

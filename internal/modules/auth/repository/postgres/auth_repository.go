@@ -6,30 +6,17 @@ import (
 	"errors"
 
 	"github.com/nassabiq/golang-template/internal/modules/auth/domain"
-	"github.com/nassabiq/golang-template/internal/shared/helper"
 	"github.com/nassabiq/golang-template/internal/shared/transaction"
 )
 
 type AuthRepository struct {
-	db      *sql.DB
-	queries map[string]string
+	db *sql.DB
 }
 
 func NewAuthRepository(db *sql.DB) *AuthRepository {
 	return &AuthRepository{
-		db:      db,
-		queries: helper.LoadQuery(rawQuery),
+		db: db,
 	}
-}
-
-func (repository *AuthRepository) query(name string) string {
-	query, ok := repository.queries[name]
-
-	if !ok {
-		panic("query not found: " + name)
-	}
-
-	return query
 }
 
 // getExecutor returns transaction if in context, otherwise db
@@ -44,10 +31,17 @@ func (repository *AuthRepository) CreateUser(ctx context.Context, user *domain.U
 		return domain.ErrEmailAlreadyUsed
 	}
 
-	// RUN QUERY with transaction support
-	_, err := repository.getExecutor(ctx).ExecContext(ctx, repository.query("CreateUser"),
-		user.ID, user.Name, user.Email, user.PasswordHash, user.RoleID, user.CreatedAt, user.UpdatedAt,
-	)
+	// Use SQLC generated code
+	q := New(repository.getExecutor(ctx))
+	err := q.CreateUser(ctx, CreateUserParams{
+		ID:        user.ID,
+		Name:      user.Name,
+		Email:     user.Email,
+		Password:  user.PasswordHash,
+		RoleID:    user.RoleID,
+		CreatedAt: sql.NullTime{Time: user.CreatedAt, Valid: !user.CreatedAt.IsZero()},
+		UpdatedAt: sql.NullTime{Time: user.UpdatedAt, Valid: !user.UpdatedAt.IsZero()},
+	})
 
 	if err != nil {
 		return err
@@ -57,170 +51,176 @@ func (repository *AuthRepository) CreateUser(ctx context.Context, user *domain.U
 }
 
 func (repository *AuthRepository) FindUserByEmail(ctx context.Context, email string) (*domain.User, error) {
-	// RUN QUERY
-	row := repository.db.QueryRowContext(ctx, repository.query("FindUserByEmail"), email)
-
-	var user domain.User
-	if err := row.Scan(&user.ID, &user.Name, &user.Email, &user.PasswordHash, &user.RoleID, &user.IsActive, &user.CreatedAt, &user.UpdatedAt); err != nil {
+	q := New(repository.getExecutor(ctx))
+	row, err := q.FindUserByEmail(ctx, email)
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
-
 		return nil, err
 	}
 
-	return &user, nil
+	return &domain.User{
+		ID:           row.ID,
+		Name:         row.Name,
+		Email:        row.Email,
+		PasswordHash: row.Password,
+		RoleID:       row.RoleID,
+		IsActive:     row.IsActive,
+		CreatedAt:    row.CreatedAt.Time,
+		UpdatedAt:    row.UpdatedAt.Time,
+	}, nil
 }
 
 func (repository *AuthRepository) FindUserByID(ctx context.Context, id string) (*domain.User, error) {
-	// RUN QUERY
-	row := repository.db.QueryRowContext(ctx, repository.query("FindUserByID"), id)
-
-	var user domain.User
-	if err := row.Scan(&user.ID, &user.Name, &user.Email, &user.PasswordHash, &user.RoleID, &user.IsActive, &user.CreatedAt, &user.UpdatedAt); err != nil {
+	q := New(repository.getExecutor(ctx))
+	row, err := q.FindUserByID(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 
-	return &user, nil
+	return &domain.User{
+		ID:           row.ID,
+		Name:         row.Name,
+		Email:        row.Email,
+		PasswordHash: row.Password,
+		RoleID:       row.RoleID,
+		IsActive:     row.IsActive,
+		CreatedAt:    row.CreatedAt.Time,
+		UpdatedAt:    row.UpdatedAt.Time,
+	}, nil
 }
 
 func (repository *AuthRepository) StoreRefreshToken(ctx context.Context, token *domain.RefreshToken) error {
-	// RUN QUERY
-	_, err := repository.db.ExecContext(ctx, repository.query("StoreRefreshToken"),
-		token.ID, token.UserID, token.TokenHash, token.Revoked, token.ExpiresAt, token.CreatedAt, token.UpdatedAt,
-	)
-
-	if err != nil {
-		return err
-	}
-
-	return nil
+	q := New(repository.getExecutor(ctx))
+	err := q.StoreRefreshToken(ctx, StoreRefreshTokenParams{
+		ID:        token.ID,
+		UserID:    token.UserID,
+		TokenHash: token.TokenHash,
+		Revoked:   token.Revoked,
+		ExpiresAt: token.ExpiresAt,
+		CreatedAt: sql.NullTime{Time: token.CreatedAt, Valid: !token.CreatedAt.IsZero()},
+		UpdatedAt: sql.NullTime{Time: token.UpdatedAt, Valid: !token.UpdatedAt.IsZero()},
+	})
+	return err
 }
 
 func (repository *AuthRepository) FindValidRefreshToken(ctx context.Context, tokenHash string) (*domain.RefreshToken, error) {
-	// RUN QUERY
-	row := repository.db.QueryRowContext(ctx, repository.query("FindValidRefreshToken"), tokenHash)
-
-	var token domain.RefreshToken
-	if err := row.Scan(
-		&token.ID,
-		&token.UserID,
-		&token.TokenHash,
-		&token.Revoked,
-		&token.ExpiresAt,
-		&token.CreatedAt,
-		&token.UpdatedAt,
-	); err != nil {
+	q := New(repository.getExecutor(ctx))
+	row, err := q.FindValidRefreshToken(ctx, tokenHash)
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
 	}
 
-	return &token, nil
+	return &domain.RefreshToken{
+		ID:        row.ID,
+		UserID:    row.UserID,
+		TokenHash: row.TokenHash,
+		Revoked:   row.Revoked,
+		ExpiresAt: row.ExpiresAt,
+		CreatedAt: row.CreatedAt.Time,
+		UpdatedAt: row.UpdatedAt.Time,
+	}, nil
 }
 
 func (repository *AuthRepository) RevokeRefreshToken(ctx context.Context, tokenHash string) error {
-	// RUN QUERY
-	_, err := repository.db.ExecContext(ctx, repository.query("RevokeRefreshToken"), tokenHash)
-	return err
+	q := New(repository.getExecutor(ctx))
+	return q.RevokeRefreshToken(ctx, tokenHash)
 }
 
 func (repository *AuthRepository) RevokeAllRefreshTokens(ctx context.Context, userID string) error {
-	// RUN QUERY
-	_, err := repository.db.ExecContext(ctx, repository.query("RevokeAllRefreshTokens"), userID)
-	return err
+	q := New(repository.getExecutor(ctx))
+	return q.RevokeAllRefreshTokens(ctx, userID)
 }
 
 func (repository *AuthRepository) StorePasswordReset(ctx context.Context, passwordReset *domain.PasswordReset) error {
-	// RUN QUERY
-	_, err := repository.db.ExecContext(ctx, repository.query("StorePasswordReset"),
-		passwordReset.ID,
-		passwordReset.UserID,
-		passwordReset.TokenHash,
-		passwordReset.ExpiresAt,
-		passwordReset.CreatedAt,
-		passwordReset.UpdatedAt,
-	)
-
-	return err
+	q := New(repository.getExecutor(ctx))
+	return q.StorePasswordReset(ctx, StorePasswordResetParams{
+		ID:        passwordReset.ID,
+		UserID:    passwordReset.UserID,
+		TokenHash: passwordReset.TokenHash,
+		ExpiresAt: passwordReset.ExpiresAt,
+		CreatedAt: sql.NullTime{Time: passwordReset.CreatedAt, Valid: !passwordReset.CreatedAt.IsZero()},
+		UpdatedAt: sql.NullTime{Time: passwordReset.UpdatedAt, Valid: !passwordReset.UpdatedAt.IsZero()},
+	})
 }
 
 func (repository *AuthRepository) FindValidPasswordReset(ctx context.Context, tokenHash string) (*domain.PasswordReset, error) {
-	// RUN QUERY
-	row := repository.db.QueryRowContext(ctx, repository.query("FindValidPasswordReset"), tokenHash)
-
-	var passwordReset domain.PasswordReset
-	if err := row.Scan(
-		&passwordReset.ID,
-		&passwordReset.UserID,
-		&passwordReset.TokenHash,
-		&passwordReset.ExpiresAt,
-		&passwordReset.Used,
-		&passwordReset.CreatedAt,
-		&passwordReset.UpdatedAt,
-	); err != nil {
+	q := New(repository.getExecutor(ctx))
+	row, err := q.FindValidPasswordReset(ctx, tokenHash)
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
 	}
 
-	return &passwordReset, nil
+	return &domain.PasswordReset{
+		ID:        row.ID,
+		UserID:    row.UserID,
+		TokenHash: row.TokenHash,
+		ExpiresAt: row.ExpiresAt,
+		Used:      row.Used,
+		CreatedAt: row.CreatedAt.Time,
+		UpdatedAt: row.UpdatedAt.Time,
+	}, nil
 }
 
 func (repository *AuthRepository) MarkPasswordResetUsed(ctx context.Context, id string) error {
-	// RUN QUERY
-	_, err := repository.db.ExecContext(ctx, repository.query("MarkPasswordResetUsed"), id)
-	return err
+	q := New(repository.getExecutor(ctx))
+	return q.MarkPasswordResetUsed(ctx, id)
 }
 
 func (repository *AuthRepository) UpdateUserPassword(ctx context.Context, userID, newHash string) error {
-	// RUN QUERY
-	_, err := repository.db.ExecContext(ctx, repository.query("UpdateUserPassword"), newHash, userID)
-	return err
+	q := New(repository.getExecutor(ctx))
+	return q.UpdateUserPassword(ctx, UpdateUserPasswordParams{
+		ID:       userID,
+		Password: newHash,
+	})
 }
 
 func (repository *AuthRepository) ActivateUser(ctx context.Context, userID string) error {
-	_, err := repository.db.ExecContext(ctx, repository.query("ActivateUser"), userID)
-	return err
+	q := New(repository.getExecutor(ctx))
+	return q.ActivateUser(ctx, userID)
 }
 
 func (repository *AuthRepository) StoreEmailVerification(ctx context.Context, ev *domain.EmailVerification) error {
-	_, err := repository.getExecutor(ctx).ExecContext(ctx, repository.query("StoreEmailVerification"),
-		ev.ID,
-		ev.UserID,
-		ev.TokenHash,
-		ev.ExpiresAt,
-		ev.CreatedAt,
-		ev.UpdatedAt,
-	)
-	return err
+	q := New(repository.getExecutor(ctx))
+	return q.StoreEmailVerification(ctx, StoreEmailVerificationParams{
+		ID:        ev.ID,
+		UserID:    ev.UserID,
+		TokenHash: ev.TokenHash,
+		ExpiresAt: ev.ExpiresAt,
+		CreatedAt: sql.NullTime{Time: ev.CreatedAt, Valid: !ev.CreatedAt.IsZero()},
+		UpdatedAt: sql.NullTime{Time: ev.UpdatedAt, Valid: !ev.UpdatedAt.IsZero()},
+	})
 }
 
 func (repository *AuthRepository) FindValidEmailVerification(ctx context.Context, tokenHash string) (*domain.EmailVerification, error) {
-	row := repository.db.QueryRowContext(ctx, repository.query("FindValidEmailVerification"), tokenHash)
-
-	var ev domain.EmailVerification
-	if err := row.Scan(
-		&ev.ID,
-		&ev.UserID,
-		&ev.TokenHash,
-		&ev.ExpiresAt,
-		&ev.Used,
-		&ev.CreatedAt,
-		&ev.UpdatedAt,
-	); err != nil {
+	q := New(repository.getExecutor(ctx))
+	row, err := q.FindValidEmailVerification(ctx, tokenHash)
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
 	}
 
-	return &ev, nil
+	return &domain.EmailVerification{
+		ID:        row.ID,
+		UserID:    row.UserID,
+		TokenHash: row.TokenHash,
+		ExpiresAt: row.ExpiresAt,
+		Used:      row.Used,
+		CreatedAt: row.CreatedAt.Time,
+		UpdatedAt: row.UpdatedAt.Time,
+	}, nil
 }
 
 func (repository *AuthRepository) MarkEmailVerificationUsed(ctx context.Context, id string) error {
-	_, err := repository.db.ExecContext(ctx, repository.query("MarkEmailVerificationUsed"), id)
-	return err
+	q := New(repository.getExecutor(ctx))
+	return q.MarkEmailVerificationUsed(ctx, id)
 }

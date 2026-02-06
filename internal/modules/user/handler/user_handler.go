@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"log"
+	"log/slog"
 
 	"github.com/nassabiq/golang-template/internal/modules/user/dto"
 	"github.com/nassabiq/golang-template/internal/modules/user/usecase"
@@ -17,10 +17,10 @@ import (
 
 type UserHandler struct {
 	proto.UnimplementedUserServiceServer
-	usecase usecase.UserUsecase
+	usecase *usecase.UserUsecase
 }
 
-func NewUserHandler(usecase usecase.UserUsecase) *UserHandler {
+func NewUserHandler(usecase *usecase.UserUsecase) *UserHandler {
 	return &UserHandler{
 		usecase: usecase,
 	}
@@ -153,7 +153,7 @@ func (handler *UserHandler) Create(ctx context.Context, req *proto.CreateUserReq
 
 	user, err := handler.usecase.Create(ctx, request)
 	if err != nil {
-		log.Printf("[UserHandler.Create] Error: %v\n", err)
+		slog.ErrorContext(ctx, "[UserHandler.Create] Error", "error", err)
 		return &proto.UserResponse{
 			Metadata: response.Internal(),
 		}, nil
@@ -297,7 +297,7 @@ func (handler *UserHandler) ChangePassword(ctx context.Context, req *proto.Chang
 				Metadata: response.NotFound("user not found"),
 			}, nil
 		}
-		log.Printf("[User] ChangePassword error: %v", err)
+		slog.ErrorContext(ctx, "[User] ChangePassword error", "error", err)
 		return &proto.ChangePasswordResponse{
 			Metadata: response.Internal(),
 		}, nil

@@ -2,7 +2,7 @@ package handler
 
 import (
 	"context"
-	"log"
+	"log/slog"
 
 	"github.com/nassabiq/golang-template/internal/modules/auth/domain"
 	authpb "github.com/nassabiq/golang-template/proto/auth"
@@ -50,7 +50,7 @@ func (h *AuthHandler) Register(
 		case domain.ErrPasswordNotMatch:
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		default:
-			log.Printf("[Auth] Register error: %v", err)
+			slog.ErrorContext(ctx, "[Auth] Register error", "error", err)
 			return nil, status.Error(codes.Internal, "internal error")
 		}
 	}
@@ -78,7 +78,7 @@ func (h *AuthHandler) Login(
 		case domain.ErrUserNotActive:
 			return nil, status.Error(codes.FailedPrecondition, err.Error())
 		default:
-			log.Printf("[Auth] Login error: %v", err)
+			slog.ErrorContext(ctx, "[Auth] Login error", "error", err)
 			return nil, status.Error(codes.Internal, "internal error")
 		}
 	}
@@ -105,7 +105,7 @@ func (h *AuthHandler) Refresh(
 		case domain.ErrInvalidRefreshToken, domain.ErrTokenExpired:
 			return nil, status.Error(codes.Unauthenticated, err.Error())
 		default:
-			log.Printf("[Auth] Refresh error: %v", err)
+			slog.ErrorContext(ctx, "[Auth] Refresh error", "error", err)
 			return nil, status.Error(codes.Internal, "internal error")
 		}
 	}
@@ -126,7 +126,7 @@ func (h *AuthHandler) Logout(
 	}
 
 	if err := h.authUC.Logout(ctx, req.RefreshToken); err != nil {
-		log.Printf("[Auth] Logout error: %v", err)
+		slog.ErrorContext(ctx, "[Auth] Logout error", "error", err)
 		return nil, status.Error(codes.Internal, "internal error")
 	}
 
@@ -148,7 +148,7 @@ func (h *AuthHandler) ForgotPassword(
 			// Return success anyway to prevent email enumeration
 			return &authpb.MessageResponse{Message: "If your email is registered, you will receive a password reset link"}, nil
 		default:
-			log.Printf("[Auth] ForgotPassword error: %v", err)
+			slog.ErrorContext(ctx, "[Auth] ForgotPassword error", "error", err)
 			return nil, status.Error(codes.Internal, "internal error")
 		}
 	}
@@ -173,7 +173,7 @@ func (h *AuthHandler) ResetPassword(
 		case domain.ErrInvalidToken, domain.ErrPasswordResetExpired, domain.ErrPasswordResetUsed:
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		default:
-			log.Printf("[Auth] ResetPassword error: %v", err)
+			slog.ErrorContext(ctx, "[Auth] ResetPassword error", "error", err)
 			return nil, status.Error(codes.Internal, "internal error")
 		}
 	}
@@ -195,7 +195,7 @@ func (h *AuthHandler) VerifyEmail(
 		case domain.ErrInvalidToken, domain.ErrTokenExpired, domain.ErrTokenRevoked:
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		default:
-			log.Printf("[Auth] VerifyEmail error: %v", err)
+			slog.ErrorContext(ctx, "[Auth] VerifyEmail error", "error", err)
 			return nil, status.Error(codes.Internal, "internal error")
 		}
 	}
