@@ -62,9 +62,33 @@ render templates/handler.go.tpl             $BASE/handler/${MODULE}_handler.go
 render templates/dto/request.go.tpl         $BASE/dto/request.go
 render templates/dto/response.go.tpl        $BASE/dto/response.go
 
+# Generate SQLC queries file
+render templates/queries.sql.tpl            $BASE/repository/queries.sql
+
+# Generate Wire provider
+render templates/provider.go.tpl            $BASE/provider.go
+
 # Generate proto file
 mkdir -p proto/$MODULE
 render templates/proto.tpl                  proto/$MODULE/$MODULE.proto
+
+# Add module config to sqlc.yaml
+echo "
+  - name: \"$MODULE\"
+    schema: \"internal/modules/$MODULE/repository/schema.sql\"
+    queries: \"internal/modules/$MODULE/repository/queries.sql\"
+    engine: \"postgresql\"
+    gen:
+      go:
+        package: \"repository\"
+        out: \"internal/modules/$MODULE/repository\"
+        sql_package: \"database/sql\"
+        emit_interface: false
+        emit_json_tags: true
+        emit_db_tags: true
+        emit_prepared_queries: false
+        emit_exact_table_names: false
+        emit_empty_slices: true" >> sqlc.yaml
 
 echo "✅ Module '$MODULE' generated successfully!"
 echo "📁 Generated files:"

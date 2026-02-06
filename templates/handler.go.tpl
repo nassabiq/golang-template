@@ -2,196 +2,111 @@ package handler
 
 import (
 	"context"
-	"database/sql"
-	"errors"
+	"log/slog"
 
-	"github.com/nassabiq/golang-template/internal/modules/{{MODULE}}/dto"
-	"github.com/nassabiq/golang-template/internal/modules/{{MODULE}}/usecase"
-	"github.com/nassabiq/golang-template/internal/shared/common/response"
-	"github.com/nassabiq/golang-template/internal/shared/helper"
-	middleware "github.com/nassabiq/golang-template/internal/shared/middleware/auth"
-	proto "github.com/nassabiq/golang-template/proto/{{MODULE}}"
+	"github.com/nassabiq/golang-template/internal/modules/{{MODULE|lower}}/domain"
+	"github.com/nassabiq/golang-template/internal/modules/{{MODULE|lower}}/dto"
+	"github.com/nassabiq/golang-template/internal/modules/{{MODULE|lower}}/usecase"
+	"github.com/nassabiq/golang-template/internal/shared/response"
+	proto "github.com/nassabiq/golang-template/proto/{{MODULE|lower}}"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type {{MODULE}}Handler struct {
 	proto.Unimplemented{{MODULE}}ServiceServer
-	usecase usecase.{{MODULE}}Usecase
+	usecase usecase.{{MODULE}}UsecaseInterface
 }
 
-func New{{MODULE}}Handler(usecase usecase.{{MODULE}}Usecase) *{{MODULE}}Handler {
+func New{{MODULE}}Handler(usecase *usecase.{{MODULE}}Usecase) *{{MODULE}}Handler {
 	return &{{MODULE}}Handler{
 		usecase: usecase,
 	}
 }
 
-func (handler *{{MODULE}}Handler) GetByID(ctx context.Context, req *proto.GetByIDRequest) (*proto.{{MODULE}}Response, error) {
-	if err := middleware.RequireRole("admin", "super_admin")(ctx); err != nil {
-		return &proto.{{MODULE}}Response{
-			Metadata: response.Forbidden(),
-		}, nil
+func (h *{{MODULE}}Handler) FindAll(ctx context.Context, req *proto.FindAllRequest) (*proto.{{MODULE}}ListResponse, error) {
+	// Example mapping
+	request := &dto.FindAllRequest{
+		Page:  int(req.GetPage()),
+		Limit: int(req.GetLimit()),
 	}
 
-	{{MODULE|lower}}, err := handler.usecase.GetByID(ctx, req.GetId())
+	res, err := h.usecase.FindAll(ctx, request)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return &proto.{{MODULE}}Response{
-				Metadata: response.NotFound("{{MODULE|lower}} not found"),
-			}, nil
+		slog.ErrorContext(ctx, "[{{MODULE}}Handler.FindAll] Error", "error", err)
+		return nil, status.Error(codes.Internal, "internal error")
+	}
+
+	return &proto.{{MODULE}}ListResponse{
+		// Data: res.Data,
+		Metadata: response.Ok(),
+	}, nil
+}
+
+func (h *{{MODULE}}Handler) FindById(ctx context.Context, req *proto.FindByIdRequest) (*proto.{{MODULE}}Response, error) {
+	res, err := h.usecase.FindById(ctx, req.GetId())
+	if err != nil {
+		if err == domain.Err{{MODULE}}NotFound {
+			return nil, status.Error(codes.NotFound, "not found")
 		}
-
-		return &proto.{{MODULE}}Response{
-			Metadata: response.Internal(),
-		}, nil
+		slog.ErrorContext(ctx, "[{{MODULE}}Handler.FindById] Error", "error", err)
+		return nil, status.Error(codes.Internal, "internal error")
 	}
-
+    
+    // Placeholder response
 	return &proto.{{MODULE}}Response{
-		Metadata: response.Success(200, "success"),
-		Data: &proto.{{MODULE}}{
-			Id:   {{MODULE|lower}}.ID,
-			Name: {{MODULE|lower}}.Name,
-		},
+        Id: res.ID,
+		Metadata: response.Ok(),
 	}, nil
 }
 
-func (handler *{{MODULE}}Handler) List(ctx context.Context, req *proto.List{{MODULE}}Request) (*proto.List{{MODULE}}Response, error) {
-	if err := middleware.RequireRole("admin", "super_admin")(ctx); err != nil {
-		return &proto.List{{MODULE}}Response{
-			Metadata: response.Forbidden(),
-			Data:     []*proto.{{MODULE}}{},
-		}, nil
+func (h *{{MODULE}}Handler) Create(ctx context.Context, req *proto.CreateRequest) (*proto.{{MODULE}}Response, error) {
+	request := &dto.CreateRequest{
+		// Map fields
 	}
 
-	{{MODULE|lower}}s, err := handler.usecase.List(ctx, int(req.Limit), int(req.Offset))
-
+	res, err := h.usecase.Create(ctx, request)
 	if err != nil {
-		return &proto.List{{MODULE}}Response{
-			Metadata: response.Internal(),
-			Data:     []*proto.{{MODULE}}{},
-		}, nil
-	}
-
-	resp := &proto.List{{MODULE}}Response{
-		Metadata: response.Success(200, "success"),
-	}
-
-	for _, item := range {{MODULE|lower}}s {
-		resp.Data = append(resp.Data, &proto.{{MODULE}}{
-			Id:   item.ID,
-			Name: item.Name,
-		})
-	}
-
-	return resp, nil
-}
-
-func (handler *{{MODULE}}Handler) Create(ctx context.Context, req *proto.Create{{MODULE}}Request) (*proto.{{MODULE}}Response, error) {
-	if err := middleware.RequireRole("admin", "super_admin")(ctx); err != nil {
-		return &proto.{{MODULE}}Response{
-			Metadata: response.Forbidden(),
-		}, nil
-	}
-
-	request := &dto.Create{{MODULE}}Dto{
-		Name: req.Name,
-	}
-
-	if err := helper.Validate.Struct(request); err != nil {
-		return &proto.{{MODULE}}Response{
-			Metadata: response.Validation(err.Error()),
-		}, nil
-	}
-
-	{{MODULE|lower}}, err := handler.usecase.Create(ctx, request)
-	if err != nil {
-		return &proto.{{MODULE}}Response{
-			Metadata: response.Internal(),
-		}, nil
+		slog.ErrorContext(ctx, "[{{MODULE}}Handler.Create] Error", "error", err)
+		return nil, status.Error(codes.Internal, "internal error")
 	}
 
 	return &proto.{{MODULE}}Response{
-		Metadata: response.Success(200, "success"),
-		Data: &proto.{{MODULE}}{
-			Id:   {{MODULE|lower}}.ID,
-			Name: {{MODULE|lower}}.Name,
-		},
+        Id: res.ID,
+		Metadata: response.Created(),
 	}, nil
 }
 
-func (handler *{{MODULE}}Handler) Update(ctx context.Context, req *proto.Update{{MODULE}}Request) (*proto.{{MODULE}}Response, error) {
-	if err := middleware.RequireRole("admin", "super_admin")(ctx); err != nil {
-		return &proto.{{MODULE}}Response{
-			Metadata: response.Forbidden(),
-		}, nil
-	}
-
-	updateDto := &dto.Update{{MODULE}}Dto{
+func (h *{{MODULE}}Handler) Update(ctx context.Context, req *proto.UpdateRequest) (*proto.{{MODULE}}Response, error) {
+	request := &dto.UpdateRequest{
 		ID: req.GetId(),
+		// Map other fields
 	}
 
-	if req.Name != nil {
-		name := req.GetName()
-		updateDto.Name = &name
-	}
-
-	if err := helper.Validate.Struct(updateDto); err != nil {
-		return &proto.{{MODULE}}Response{
-			Metadata: response.Validation(err.Error()),
-		}, nil
-	}
-
-	{{MODULE|lower}}, err := handler.usecase.Update(ctx, updateDto)
+	res, err := h.usecase.Update(ctx, request)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return &proto.{{MODULE}}Response{
-				Metadata: response.NotFound("{{MODULE|lower}} not found"),
-			}, nil
+		if err == domain.Err{{MODULE}}NotFound {
+			return nil, status.Error(codes.NotFound, "not found")
 		}
-		return &proto.{{MODULE}}Response{
-			Metadata: response.Internal(),
-		}, nil
+		slog.ErrorContext(ctx, "[{{MODULE}}Handler.Update] Error", "error", err)
+		return nil, status.Error(codes.Internal, "internal error")
 	}
 
 	return &proto.{{MODULE}}Response{
-		Metadata: response.Success(200, "success"),
-		Data: &proto.{{MODULE}}{
-			Id:   {{MODULE|lower}}.ID,
-			Name: {{MODULE|lower}}.Name,
-		},
+        Id: res.ID,
+		Metadata: response.Ok(),
 	}, nil
 }
 
-func (handler *{{MODULE}}Handler) Delete(ctx context.Context, req *proto.Delete{{MODULE}}Request) (*proto.Delete{{MODULE}}Response, error) {
-	if err := middleware.RequireRole("admin", "super_admin")(ctx); err != nil {
-		return &proto.Delete{{MODULE}}Response{
-			Metadata: response.Forbidden(),
-		}, nil
-	}
-
-	{{MODULE|lower}}, err := handler.usecase.GetByID(ctx, req.GetId())
+func (h *{{MODULE}}Handler) Delete(ctx context.Context, req *proto.DeleteRequest) (*proto.Empty, error) {
+	err := h.usecase.Delete(ctx, req.GetId())
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return &proto.Delete{{MODULE}}Response{
-				Metadata: response.NotFound("{{MODULE|lower}} not found"),
-			}, nil
+		if err == domain.Err{{MODULE}}NotFound {
+			return nil, status.Error(codes.NotFound, "not found")
 		}
-		return &proto.Delete{{MODULE}}Response{
-			Metadata: response.Internal(),
-		}, nil
+		slog.ErrorContext(ctx, "[{{MODULE}}Handler.Delete] Error", "error", err)
+		return nil, status.Error(codes.Internal, "internal error")
 	}
 
-	err = handler.usecase.Delete(ctx, {{MODULE|lower}})
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return &proto.Delete{{MODULE}}Response{
-				Metadata: response.NotFound("{{MODULE|lower}} not found"),
-			}, nil
-		}
-		return &proto.Delete{{MODULE}}Response{
-			Metadata: response.Internal(),
-		}, nil
-	}
-
-	return &proto.Delete{{MODULE}}Response{
-		Metadata: response.Success(200, "success"),
-	}, nil
+	return &proto.Empty{}, nil
 }
