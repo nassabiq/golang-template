@@ -1,19 +1,38 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/nassabiq/golang-template/internal/shared/tracing"
 )
 
 func main() {
+	ctx := context.Background()
+
 	app, cleanup, err := InitializeApp()
 	if err != nil {
 		log.Fatalf("failed to initialize app: %v", err)
 	}
 	defer cleanup()
+
+	// =========================
+	// Trace Provider
+	// =========================
+	cleanupTracer, err := tracing.InitTracerProvider(ctx, app.Config.ServiceName, app.Config.OTELCollectorEndpoint)
+	if err != nil {
+		app.Logger.Error("failed to initialize tracer provider", "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		if err := cleanupTracer(ctx); err != nil {
+			log.Printf("failed to shutdown tracer provider: %v", err)
+		}
+	}()
 
 	// =========================
 	// GRPC Server

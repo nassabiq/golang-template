@@ -34,6 +34,7 @@ import (
 	natsInfra "github.com/nassabiq/golang-template/internal/infrastructure/messaging/nats"
 	"github.com/nassabiq/golang-template/internal/infrastructure/token"
 
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
 )
@@ -151,6 +152,7 @@ func ProvideGRPCServer(
 	rateLimitConfigs := ratelimit.DefaultEndpointConfigs()
 
 	grpcServer := grpc.NewServer(
+		grpc.StatsHandler(otelgrpc.NewServerHandler()),
 		grpc.ChainUnaryInterceptor(
 			loggerMiddleware.UnaryServerInterceptor(log),
 			ratelimit.UnaryServerInterceptor(rateLimiter, rateLimitConfigs),
